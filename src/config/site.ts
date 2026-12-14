@@ -48,18 +48,6 @@ export const siteConfig = {
       prefix: "PKG", 
       galleryTitle: "Surprise Package",
       defaultSubs: ["all", "men", "women", "children", "father", "mother", "new born"] 
-    },
-    { 
-      id: "decor", 
-      prefix: "DCR", 
-      galleryTitle: "Event Decor",
-      defaultSubs: ["all", "wedding", "shimigilina", "birthday", "anniversery", "graduation"] 
-    },
-    { 
-      id: "goldenstore", 
-      prefix: "GLD", 
-      galleryTitle: "Golden Store",
-      defaultSubs: ["all", "mens", "womans"] 
     }
   ],
 
