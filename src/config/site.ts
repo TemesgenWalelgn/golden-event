@@ -1,9 +1,9 @@
 export const siteConfig = {
   // 1. BRAND NAMES
   name: {
-    en: "GOLDEN Events",
-    am: "GOLDEN Events",
-    om: "GOLDEN Events",
+    en: "Yohana Surprise Delivery",
+    am: "ዮሐና ሰርፕራይዝ የሚያመለክት",
+    om: "Yohana Surprise Delivery",
   },
   tagline: {
     en: "Beautiful decorations and custom surprise packages for your special moments",
@@ -11,8 +11,8 @@ export const siteConfig = {
     om: "decoraa miidhagoo fi qophii kennaa addaa guyyoota keessaniif",
   },
   about: {
-    en: "GOLDEN Events - Brighten your love with a gift, and make your event memorable with beautiful decor.",
-    am: "GOLDEN Events - ፍቅሮን በስጦታ እና ፕሮግራሞትን በሚያምር የዲኮር ስራ ያድምቁ።",
+    en: "Yohana Surprise Delivery - Brighten your love with a gift, and make your event memorable with beautiful decor.",
+    am: "ዮሐና ሰርፕራይዝ የሚያመለክት - ፍቅሮን በስጦታ እና ፕሮግራሞትን በሚያምር የዲኮር ስራ ያድምቁ።",
     om: "GOLDEN Events - Jaalala keessan kennaadhaan, sagantaa keessanis hojii faaya baredaadhaan miidhagsaa.",
   },
 
