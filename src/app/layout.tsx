@@ -19,7 +19,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "GOLDEN EVENT",
+  title: "YOHANA SURPRISE DELIVERY",
   description: "Beautiful gifts and decor for your special moments",
 };
 

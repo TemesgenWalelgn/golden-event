@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -15,6 +16,7 @@ import {
 
 interface Product {
   id: string;
+  title?: string;
   price: number | string;
   description: { am: string; en: string; om: string };
   images: string[];
@@ -43,19 +45,25 @@ export default function UserPage() {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [isDataLoading, setIsDataLoading] = useState(true);
 
-  // ===== THEME STATES =====
-  const [isDarkMode, setIsDarkMode] = useState(false); // Default to Light Mode
+  const [isDarkMode, setIsDarkMode] = useState(false);
   const [eventTheme, setEventTheme] = useState("none");
   const [eventEnabled, setEventEnabled] = useState(false);
   const [eventAnimation, setEventAnimation] = useState(true);
   const [eventParticles, setEventParticles] = useState(false);
 
-  // Read Dark Mode Preference
+  const [subCategoryOrder, setSubCategoryOrder] = useState<Record<string, string[]>>({});
+  const [sortOption, setSortOption] = useState("priceLow");
+
+  const t = siteConfig.translations[lang];
+  const hero = siteConfig.hero;
+
+  // =====================================================
+  // THEME AND PREFERENCES
+  // =====================================================
+
   useEffect(() => {
     const cachedDark = localStorage.getItem(`${siteConfig.storagePrefix}_dark_mode`);
-    if (cachedDark !== null) {
-      setIsDarkMode(cachedDark === "true");
-    }
+    if (cachedDark !== null) setIsDarkMode(cachedDark === "true");
   }, []);
 
   const toggleDarkMode = () => {
@@ -64,63 +72,98 @@ export default function UserPage() {
     localStorage.setItem(`${siteConfig.storagePrefix}_dark_mode`, String(newMode));
   };
 
-  // ===== TRACK USER PAGE VIEW =====
-  useEffect(() => {
-    const hasVisitedSession = sessionStorage.getItem(`${siteConfig.storagePrefix}_visited`);
-    if (!hasVisitedSession) {
-      setDoc(doc(db, "analytics", "overview"), { totalPageViews: increment(1) }, { merge: true })
-        .catch((err) => console.error("Error recording page view:", err));
-      sessionStorage.setItem(`${siteConfig.storagePrefix}_visited`, "true");
-    }
-  }, []);
-
   useEffect(() => {
     const cachedTheme = localStorage.getItem(`${siteConfig.storagePrefix}_theme_name`);
     const cachedEnabled = localStorage.getItem(`${siteConfig.storagePrefix}_theme_enabled`);
+
     if (cachedTheme) setEventTheme(cachedTheme);
     if (cachedEnabled !== null) setEventEnabled(cachedEnabled === "true");
   }, []);
 
-  const [subCategoryOrder, setSubCategoryOrder] = useState<Record<string, string[]>>({});
-  const [sortOption, setSortOption] = useState("priceLow");
-
-  const t = siteConfig.translations[lang];
+  // =====================================================
+  // ANALYTICS
+  // =====================================================
 
   useEffect(() => {
-    return onSnapshot(collection(db, "temporarySubCategories"), snapshot => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as TempSubCategory));
-      // Only store currently ENABLED temp subcategories
-      setTempSubs(data.filter(x => x.enabled).sort((a, b) => (a.order ?? 999) - (b.order ?? 999)));
-    }, error => console.error("Temporary categories:", error));
+    const hasVisitedSession = sessionStorage.getItem(`${siteConfig.storagePrefix}_visited`);
+
+    if (!hasVisitedSession) {
+      setDoc(
+        doc(db, "analytics", "overview"),
+        { totalPageViews: increment(1) },
+        { merge: true }
+      ).catch(err => console.error("Error recording page view:", err));
+
+      sessionStorage.setItem(`${siteConfig.storagePrefix}_visited`, "true");
+    }
+  }, []);
+
+  // =====================================================
+  // FIRESTORE LISTENERS
+  // =====================================================
+
+  useEffect(() => {
+    return onSnapshot(
+      collection(db, "temporarySubCategories"),
+      snapshot => {
+        const data = snapshot.docs.map(item => ({
+          id: item.id,
+          ...item.data()
+        } as TempSubCategory));
+
+        setTempSubs(
+          data
+            .filter(item => item.enabled)
+            .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+        );
+      },
+      error => console.error("Temporary categories:", error)
+    );
   }, []);
 
   useEffect(() => {
-    return onSnapshot(doc(db, "settings", "eventTheme"), snapshot => {
-      if (!snapshot.exists()) {
-        setEventTheme("none");
-        setEventEnabled(false);
-        setEventAnimation(true);
-        setEventParticles(false);
-        return;
-      }
-      const data = snapshot.data();
-      setEventTheme(data.event || "none");
-      setEventEnabled(data.enabled === true);
-      setEventAnimation(data.animation !== false);
-      setEventParticles(data.particles === true);
-    }, error => console.error("Event theme:", error));
+    return onSnapshot(
+      doc(db, "settings", "eventTheme"),
+      snapshot => {
+        if (!snapshot.exists()) {
+          setEventTheme("none");
+          setEventEnabled(false);
+          setEventAnimation(true);
+          setEventParticles(false);
+          return;
+        }
+
+        const data = snapshot.data();
+
+        setEventTheme(data.event || "none");
+        setEventEnabled(data.enabled === true);
+        setEventAnimation(data.animation !== false);
+        setEventParticles(data.particles === true);
+      },
+      error => console.error("Event theme:", error)
+    );
   }, []);
 
   useEffect(() => {
-    return onSnapshot(doc(db, "settings", "subCategoryOrder"), snapshot => {
-      if (snapshot.exists()) setSubCategoryOrder(snapshot.data().orders || {});
-    }, error => console.error("Subcategory order:", error));
+    return onSnapshot(
+      doc(db, "settings", "subCategoryOrder"),
+      snapshot => {
+        if (snapshot.exists()) {
+          setSubCategoryOrder(snapshot.data().orders || {});
+        }
+      },
+      error => console.error("Subcategory order:", error)
+    );
   }, []);
+
+  // =====================================================
+  // CATEGORY HELPERS
+  // =====================================================
 
   const getSubCategoriesForTab = (tab: string) => {
-    const configTab = siteConfig.tabs.find(t => t.id === tab);
+    const configTab = siteConfig.tabs.find(item => item.id === tab);
     const normal = configTab ? configTab.defaultSubs : ["all"];
-    const temporary = tempSubs.filter(x => x.type === tab).map(x => x.id);
+    const temporary = tempSubs.filter(item => item.type === tab).map(item => item.id);
     const available = [...normal, ...temporary];
     const saved = subCategoryOrder[tab] || [];
 
@@ -130,20 +173,30 @@ export default function UserPage() {
     ];
   };
 
-  const sortProductList = (items: Product[]) => {
-    return [...items].sort((a, b) => {
-      if (sortOption === "priceLow") return Number(a.price) - Number(b.price);
-      if (sortOption === "priceHigh") return Number(b.price) - Number(a.price);
-      return 0;
-    });
-  };
-
   const getSubCategories = () => getSubCategoriesForTab(activeTab);
 
   const getSubName = (sub: string) => {
-    const temp = tempSubs.find(x => x.id === sub);
-    if (temp) return temp.name?.[lang] || temp.name?.en || "Special";
+    const temp = tempSubs.find(item => item.id === sub);
+
+    if (temp) {
+      return temp.name?.[lang] || temp.name?.en || "Special";
+    }
+
     return (t.subs as any)[activeTab]?.[sub] || sub;
+  };
+
+  const sortProductList = (items: Product[]) => {
+    return [...items].sort((a, b) => {
+      if (sortOption === "priceLow") {
+        return Number(a.price) - Number(b.price);
+      }
+
+      if (sortOption === "priceHigh") {
+        return Number(b.price) - Number(a.price);
+      }
+
+      return 0;
+    });
   };
 
   useEffect(() => {
@@ -153,117 +206,231 @@ export default function UserPage() {
   useEffect(() => {
     if (!userManuallySelected) {
       const orderedSubs = getSubCategoriesForTab(activeTab);
+
       if (orderedSubs.length > 0) {
-        setActiveSub(orderedSubs[0] === "all" && orderedSubs.length > 1 ? orderedSubs[1] : orderedSubs[0]);
+        setActiveSub(
+          orderedSubs[0] === "all" && orderedSubs.length > 1
+            ? orderedSubs[1]
+            : orderedSubs[0]
+        );
       }
     }
   }, [activeTab, subCategoryOrder, tempSubs, userManuallySelected]);
 
-  // ===== FILTERING LOGIC UPDATE =====
+  // =====================================================
+  // LOAD PRODUCTS
+  // =====================================================
+
   useEffect(() => {
     setIsDataLoading(true);
-    const q = query(collection(db, "products"), where("type", "==", activeTab));
 
-    return onSnapshot(q, snapshot => {
-      let data = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-        images: doc.data().images || (doc.data().imageUrl ? [doc.data().imageUrl] : [])
-      } as Product));
+    const q = query(
+      collection(db, "products"),
+      where("type", "==", activeTab)
+    );
 
-      // Remove exact duplicates & filter out manually hidden products
-      data = Array.from(new Map(data.map(item => [item.id, item])).values());
-      data = data.filter(p => p.visible !== false);
+    return onSnapshot(
+      q,
+      snapshot => {
+        let data = snapshot.docs.map(item => ({
+          id: item.id,
+          ...item.data(),
+          images: item.data().images || (
+            item.data().imageUrl ? [item.data().imageUrl] : []
+          )
+        } as Product));
 
-      // Determine which subcategories are currently allowed (Default Config Subs + Enabled Temp Subs)
-      const configTab = siteConfig.tabs.find(t => t.id === activeTab);
-      const normalSubs = configTab ? configTab.defaultSubs : ["all"];
-      const enabledTempSubs = tempSubs.filter(x => x.type === activeTab).map(x => x.id);
-      const allowedSubs = [...normalSubs, ...enabledTempSubs];
+        data = Array.from(
+          new Map(data.map(item => [item.id, item])).values()
+        );
 
-      if (activeSub !== "all") {
-        // If a specific sub is selected, show only that
-        data = data.filter(p => p.subCategory === activeSub);
-      } else {
-        // If "ALL" is selected, strip out packages that belong to a disabled temporary category
-        data = data.filter(p => allowedSubs.includes(p.subCategory));
+        data = data.filter(item => item.visible !== false);
+
+        const configTab = siteConfig.tabs.find(item => item.id === activeTab);
+        const normalSubs = configTab ? configTab.defaultSubs : ["all"];
+        const enabledTempSubs = tempSubs
+          .filter(item => item.type === activeTab)
+          .map(item => item.id);
+
+        const allowedSubs = [...normalSubs, ...enabledTempSubs];
+
+        if (activeSub !== "all") {
+          data = data.filter(item => item.subCategory === activeSub);
+        } else {
+          data = data.filter(item => allowedSubs.includes(item.subCategory));
+        }
+
+        setProducts(sortProductList(data));
+        setIsDataLoading(false);
+      },
+      error => {
+        console.error("Products:", error);
+        setIsDataLoading(false);
       }
+    );
+  }, [activeTab, activeSub, sortOption, tempSubs]);
 
-      setProducts(sortProductList(data));
-      setIsDataLoading(false);
-    });
-  }, [activeTab, activeSub, sortOption, tempSubs]); // tempSubs added to dependency so it updates instantly when disabled
+  // =====================================================
+  // SHARED PRODUCT TITLE
+  // =====================================================
 
-  const handleOrder = (p: Product, index: number) => {
-    setLoadingId(p.id);
+  const getProductTitle = (product: Product, index: number) => {
+    const configTab = siteConfig.tabs.find(item => item.id === product.type);
+    const prefix = configTab?.prefix || "PKG";
+    const categoryName = getSubName(product.subCategory);
 
-    setDoc(doc(db, "analytics", "overview"), {
-      totalOrdersClicked: increment(1),
-      [`packageClicks.${p.id}`]: increment(1)
-    }, { merge: true }).catch((err) => console.error("Error updating metrics:", err));
+    return product.title?.trim()
+      || `${prefix} ${index + 1} (${categoryName})`;
+  };
 
-    const configTab = siteConfig.tabs.find(t => t.id === p.type);
-    const titlePrefix = configTab ? configTab.prefix : "PKG";
-    const categoryName = getSubName(p.subCategory);
-    
-    // Do not show price in Whatsapp/Telegram string if it is decor
-    const priceString = p.type === "decor" ? "" : ` - ${Number(p.price).toLocaleString()} ETB`;
-    const packageName = `${titlePrefix} ${index + 1} (${categoryName.toUpperCase()}${priceString})`;
+  // =====================================================
+  // SHARED TELEGRAM ORDER FUNCTION
+  // =====================================================
 
-    const phrase = (t.orderPhrases as any)[p.type] || t.orderPhrases.default;
-    const desc = p.description[lang] || p.description.am || p.description.en;
-    
-    // Grab the first image URL to include in the message
-    const photoUrl = p.images?.[0] || "";
+  const handleOrder = (product: Product, index: number) => {
+    const phrase = (t.orderPhrases as any)[product.type] || t.orderPhrases.default;
+    const productTitle = getProductTitle(product, index);
 
-    // Add the photo link right into the message text
-    const message = `ሰላም @${siteConfig.telegramUsername}፣\n\n${phrase}\n\n*${packageName}*\n${desc}\n\n🖼️ Link: ${photoUrl}\n\n${t.callToAction}`;
+    const description =
+      product.description?.[lang] ||
+      product.description?.am ||
+      product.description?.en ||
+      "";
 
-    window.open(`https://t.me/${siteConfig.telegramUsername}?text=${encodeURIComponent(message)}`, "_blank");
+    const imageUrl = product.images?.[0] || "";
+
+    const priceText = product.type === "decor"
+      ? ""
+      : `\n💰 Price: ${Number(product.price).toLocaleString()} ETB`;
+
+    const message = [
+      `ሰላም @${siteConfig.telegramUsername}፣`,
+      "",
+      phrase,
+      "",
+      `📦 *${productTitle}*`,
+      priceText ? priceText.trimStart() : "",
+      "",
+      "📝 *Description:*",
+      description,
+      "",
+      imageUrl ? `🖼️ *Product image:*\n${imageUrl}` : "",
+      "",
+      t.callToAction
+    ].filter((line, i, arr) => {
+      return !(line === "" && arr[i - 1] === "");
+    }).join("\n");
+
+    setDoc(
+      doc(db, "analytics", "overview"),
+      {
+        totalOrdersClicked: increment(1),
+        [`packageClicks.${product.id}`]: increment(1)
+      },
+      { merge: true }
+    ).catch(err => console.error("Error updating metrics:", err));
+
+    setLoadingId(product.id);
+
+    const telegramUrl =
+      `https://t.me/${siteConfig.telegramUsername}?text=${encodeURIComponent(message)}`;
+
+    window.open(telegramUrl, "_blank", "noopener,noreferrer");
+
     setTimeout(() => setLoadingId(null), 2000);
   };
 
-  return (
-    <div suppressHydrationWarning className={`min-h-screen ${isDarkMode ? "dark" : ""} ${eventEnabled && eventTheme !== "none" ? `theme-${eventTheme}` : ""} theme-page flex flex-col transition-colors duration-300`}>
+  // =====================================================
+  // POPUP CONTROLS
+  // =====================================================
 
+  useEffect(() => {
+    if (!selectedProduct) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedProduct(null);
+    };
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [selectedProduct]);
+
+  const selectedProductIndex = selectedProduct
+    ? products.findIndex(item => item.id === selectedProduct.id)
+    : -1;
+
+  // =====================================================
+  // PAGE
+  // =====================================================
+
+  return (
+    <div
+      suppressHydrationWarning
+      className={`min-h-screen ${isDarkMode ? "dark" : ""} ${
+        eventEnabled && eventTheme !== "none" ? `theme-${eventTheme}` : ""
+      } theme-page flex flex-col transition-colors duration-300`}
+    >
       {eventEnabled && eventParticles && (
-        <div className="event-particles">
+        <div className="event-particles" aria-hidden="true">
           {[...Array(15)].map((_, i) => <span key={i}></span>)}
         </div>
       )}
 
-      <header className="bg-[var(--surface-card)] border-b border-[var(--border-subtle)] shadow-sm sticky top-0 z-40 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-10 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-2 sm:gap-3">
-            <img src={siteConfig.logoUrl} alt={siteConfig.name.en} className="h-14 sm:h-16 md:h-[70px] w-auto object-contain" />
-            <div className="flex flex-col justify-center leading-none">
-              <span className="text-xl sm:text-2xl md:text-3xl font-black tracking-wide text-[var(--brand-gold)]">
+      {/* HEADER */}
+      <header className="store-header sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--surface-card)]/90 backdrop-blur-xl">
+        <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
+          <a
+            href="#top"
+            className="flex min-w-0 items-center gap-2.5 sm:gap-3"
+            aria-label={siteConfig.name[lang]}
+          >
+            <img
+              src={siteConfig.logoUrl}
+              alt={siteConfig.name.en}
+              className="h-12 w-auto object-contain sm:h-14"
+            />
+
+            <span className="flex min-w-0 flex-col justify-center">
+              <span className="truncate text-lg font-extrabold tracking-wide text-[var(--brand-gold)] sm:text-2xl">
                 {siteConfig.name[lang].split(" ")[0]}
               </span>
-              <span className="text-[8px] sm:text-[10px] md:text-xs font-semibold tracking-[0.15em] text-[var(--text-muted)] mt-1 uppercase">
+
+              <span className="mt-0.5 truncate text-[8px] font-semibold uppercase tracking-[0.2em] text-[var(--text-muted)] sm:text-[10px]">
                 {siteConfig.name[lang].split(" ").slice(1).join(" ")}
               </span>
-            </div>
-          </div>
+            </span>
+          </a>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* DARK MODE TOGGLE */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <button
+              type="button"
               onClick={toggleDarkMode}
-              className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-[var(--surface-secondary)] border border-[var(--border-subtle)] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--brand-gold)] transition-colors"
-              title="Toggle Theme"
+              className="icon-control"
+              title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+              aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
             >
-              {isDarkMode ? "🌞" : "🌙"}
+              {isDarkMode ? "☀" : "☾"}
             </button>
 
-            <div className="flex gap-1.5 bg-[var(--surface-secondary)] border border-[var(--border-subtle)] p-1 rounded-full transition-colors">
-              {(["am", "en", "om"] as const).map((code) => (
+            <div className="language-switch" aria-label="Choose language">
+              {(["am", "en", "om"] as const).map(code => (
                 <button
                   key={code}
+                  type="button"
                   onClick={() => setLang(code)}
-                  className={`px-3 py-1 rounded-full font-bold text-xs transition-colors ${
-                    lang === code ? "bg-[var(--brand-gold)] text-[var(--text-on-gold)]" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                  }`}
+                  aria-pressed={lang === code}
+                  className={
+                    lang === code
+                      ? "language-option language-option-active"
+                      : "language-option"
+                  }
                 >
                   {code === "am" ? "አማ" : code.toUpperCase()}
                 </button>
@@ -273,191 +440,395 @@ export default function UserPage() {
         </div>
       </header>
 
-      <main className="flex-grow p-4 md:p-6 lg:p-10 max-w-7xl mx-auto w-full">
+      {/* MAIN CONTENT */}
+      <main
+        id="top"
+        className="relative z-[2] mx-auto w-full max-w-7xl flex-grow px-4 pb-16 pt-5 sm:px-6 sm:pt-7 lg:px-10 lg:pt-8"
+      >
+        {/* COMPACT HERO BANNER */}
+        {hero?.enabled && (
+          <section className="compact-hero">
+            <div className="compact-hero-content">
+              {hero.showTitle && (
+                <h1 className="compact-hero-title">
+                  {hero.title?.[lang] || siteConfig.name[lang]}
+                </h1>
+              )}
 
-        <div className="text-center mb-8">
-          <h1 className="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-[var(--brand-gold)] to-[var(--brand-gold-dark)]">
+              {hero.showTagline && (
+                <p className="compact-hero-description">
+                  {siteConfig.tagline[lang]}
+                </p>
+              )}
+
+              {hero.showButton && (
+                <a
+                  href={hero.buttonLink || "#collections"}
+                  className="compact-hero-button"
+                >
+                  {hero.buttonText?.[lang] || hero.buttonText?.en || "Explore Packages"}
+                  <span aria-hidden="true"> →</span>
+                </a>
+              )}
+            </div>
+
+            <div className="compact-hero-photo">
+              <img
+                src={hero.image}
+                alt={hero.title?.[lang] || siteConfig.name[lang]}
+                fetchPriority="high"
+              />
+            </div>
+          </section>
+        )}
+
+        {/* COLLECTION HEADING */}
+        <section
+          id="collections"
+          className="packages-heading mb-6 text-center sm:mb-8"
+        >
+          <span className="eyebrow-label">
+            A LITTLE JOY, BEAUTIFULLY DELIVERED
+          </span>
+
+          <h2 className="mx-auto mt-2 max-w-3xl text-2xl font-semibold leading-tight tracking-tight text-[var(--text-primary)] sm:text-3xl md:text-4xl">
             {t.collectionTitle}
-          </h1>
-        </div>
+          </h2>
 
-        {/* Dynamic Tabs Menu */}
-        <div className="flex flex-wrap justify-center gap-2 mb-8">
-          {siteConfig.tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-6 py-2.5 rounded-full font-bold border-2 text-sm md:text-base transition-colors ${
-                activeTab === tab.id
-                  ? "bg-[var(--brand-gold)] text-[var(--text-on-gold)] border-[var(--brand-gold)] shadow-lg"
-                  : "bg-transparent text-[var(--brand-gold)] border-[var(--brand-gold)] hover:bg-[var(--surface-secondary)]"
-              }`}
+          <div className="mx-auto mt-4 flex items-center justify-center gap-3" aria-hidden="true">
+            <span className="h-px w-10 bg-[var(--brand-gold)]/40" />
+            <span className="h-2 w-2 rotate-45 border border-[var(--brand-gold)] bg-[var(--brand-gold-light)]" />
+            <span className="h-px w-10 bg-[var(--brand-gold)]/40" />
+          </div>
+        </section>
+
+        {/* CATEGORY TABS */}
+        <section aria-label="Product categories" className="mb-5">
+          <div className="flex flex-wrap justify-center gap-2.5">
+            {siteConfig.tabs.map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                aria-pressed={activeTab === tab.id}
+                className={`category-pill ${
+                  activeTab === tab.id ? "category-pill-active" : ""
+                }`}
+              >
+                {(t.tabs as any)[tab.id]}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* SUBCATEGORIES */}
+        <section aria-label="Subcategories" className="mb-8">
+          <div className="flex flex-wrap justify-center gap-2">
+            {getSubCategories().map((sub, index) => (
+              <button
+                key={`${sub}-${index}`}
+                type="button"
+                onClick={() => {
+                  setActiveSub(sub);
+                  setUserManuallySelected(true);
+                }}
+                aria-pressed={activeSub === sub}
+                className={`subcategory-pill ${
+                  activeSub === sub ? "subcategory-pill-active" : ""
+                }`}
+              >
+                {getSubName(sub)}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* SORT AND ITEM COUNT */}
+        <div className="mb-5 flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+          <p className="text-xs font-medium tracking-wide text-[var(--text-muted)] sm:text-sm">
+            {isDataLoading
+              ? "Loading collection…"
+              : `${products.length} ${products.length === 1 ? "item" : "items"}`}
+          </p>
+
+          <label className="sort-control">
+            <svg
+              className="h-4 w-4 shrink-0 text-[var(--brand-gold)]"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
             >
-              {(t.tabs as any)[tab.id]}
-            </button>
-          ))}
-        </div>
-
-        {/* Dynamic Subcategory Menu */}
-        <div className="flex justify-center flex-wrap gap-2 mb-8">
-          {getSubCategories().map((sub, index) => (
-            <button
-              key={`${sub}-${index}`}
-              onClick={() => { setActiveSub(sub); setUserManuallySelected(true); }}
-              className={`px-4 py-1.5 rounded-xl text-xs md:text-sm font-semibold border transition-colors ${
-                activeSub === sub
-                  ? "bg-[var(--brand-gold)] text-[var(--text-on-gold)] border-[var(--brand-gold)] shadow-md"
-                  : "bg-[var(--surface-secondary)] text-[var(--text-primary)] border-[var(--border-subtle)] hover:bg-[var(--surface-hover)]"
-              }`}
-            >
-              {getSubName(sub)}
-            </button>
-          ))}
-        </div>
-
-        {/* Sorting Menu */}
-        <div className="flex justify-end items-center mb-6 px-1">
-          <div className="flex items-center gap-2 bg-[var(--surface-secondary)] border border-[var(--border-subtle)] px-3 py-2 rounded-xl shadow-sm transition-colors">
-            <svg className="w-4 h-4 text-[var(--text-muted)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"></path>
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="1.8"
+                d="M4 6h16M7 12h10m-7 6h4"
+              />
             </svg>
+
+            <span className="hidden sm:inline">Sort</span>
+
             <select
               value={sortOption}
-              onChange={(e) => { setSortOption(e.target.value); setProducts((prev) => sortProductList(prev)); }}
-              className="bg-transparent text-xs font-bold text-[var(--text-primary)] outline-none cursor-pointer"
+              onChange={e => setSortOption(e.target.value)}
+              aria-label="Sort products by price"
+              className="max-w-[130px] bg-transparent text-xs font-semibold text-[var(--text-primary)] outline-none sm:text-sm"
             >
-              <option value="priceLow" className="bg-[var(--brand-bg)] text-[var(--text-primary)]">⬆️ Low to high</option>
-              <option value="priceHigh" className="bg-[var(--brand-bg)] text-[var(--text-primary)]">⬇️ High to low</option>
+              <option value="priceLow">Price: low to high</option>
+              <option value="priceHigh">Price: high to low</option>
             </select>
-          </div>
+          </label>
         </div>
 
-        {/* Product Grid */}
+        {/* PRODUCT GRID */}
         {isDataLoading ? (
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-              <div key={n} className="bg-[var(--surface-card)] border border-[var(--border-subtle)] rounded-2xl md:rounded-3xl p-4 aspect-[3/4] animate-pulse flex flex-col justify-between">
-                <div className="w-full aspect-square bg-[var(--surface-secondary)] rounded-xl mb-3"></div>
-                <div className="space-y-2">
-                  <div className="h-4 bg-[var(--surface-secondary)] rounded w-1/2"></div>
-                  <div className="h-3 bg-[var(--surface-secondary)] rounded w-full"></div>
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map(n => (
+              <div
+                key={n}
+                className="overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-2.5 sm:rounded-3xl sm:p-3"
+              >
+                <div className="aspect-[4/4.5] animate-pulse rounded-xl bg-[var(--surface-secondary)] sm:rounded-2xl" />
+                <div className="space-y-3 px-1 pb-1 pt-4">
+                  <div className="h-4 w-2/5 animate-pulse rounded bg-[var(--surface-secondary)]" />
+                  <div className="h-3 w-full animate-pulse rounded bg-[var(--surface-secondary)]" />
+                  <div className="h-9 w-full animate-pulse rounded-lg bg-[var(--surface-secondary)]" />
                 </div>
               </div>
             ))}
           </div>
         ) : products.length === 0 ? (
-          <div className="text-center py-16 text-[var(--text-muted)] font-medium">
-            No items found in this category.
+          <div className="empty-collection">
+            <span className="mb-3 text-4xl" aria-hidden="true">✧</span>
+            <p className="text-base font-semibold text-[var(--text-primary)]">
+              No items found in this category.
+            </p>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Please try another category.
+            </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 xl:grid-cols-4">
             {products.map((p, index) => {
-              const configTab = siteConfig.tabs.find(t => t.id === p.type);
+              const configTab = siteConfig.tabs.find(item => item.id === p.type);
               const titlePrefix = configTab ? configTab.prefix : "PKG";
+              const image = p.images?.[0] || "";
+              const description =
+                p.description?.[lang] ||
+                p.description?.am ||
+                p.description?.en ||
+                "";
 
               return (
-                <div
+                <article
                   key={p.id}
-                  className={`theme-card bg-[var(--surface-card)] rounded-2xl md:rounded-3xl p-2 sm:p-3 md:p-4 shadow-sm border border-[var(--border-subtle)] flex flex-col h-full min-w-0 hover:shadow-md transition-shadow ${
+                  className={`product-card theme-card ${
                     eventAnimation ? "theme-animate" : ""
                   }`}
                 >
-                  <div onClick={() => setSelectedProduct(p)} className="w-full aspect-square overflow-hidden rounded-xl md:rounded-2xl cursor-pointer group relative">
-                    <img src={p.images[0]} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={`${titlePrefix} ${index + 1}`} />
-                    <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm px-2 py-0.5 rounded-md z-10 border border-white/10">
-                      <span className="text-[10px] sm:text-xs text-white font-bold uppercase tracking-wider">
-                        {titlePrefix} {index + 1}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedProduct(p)}
+                    className="product-image-button"
+                    aria-label={`View ${getProductTitle(p, index)} details`}
+                  >
+                    {image ? (
+                      <img
+                        src={image}
+                        className="product-image"
+                        alt={getProductTitle(p, index)}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-4xl text-[var(--brand-gold)]">
+                        ✧
                       </span>
-                    </div>
-                  </div>
+                    )}
 
-                  <div className="flex flex-col flex-1 pt-3 px-1">
-                    <div>
-                      {/* ONLY SHOW PRICE IF IT IS NOT DECOR */}
-                      {p.type !== "decor" && (
-                        <div className="mb-1.5">
-                          <span className="text-base sm:text-lg md:text-xl font-black text-[var(--brand-gold)] block">
-                            {Number(p.price).toLocaleString()} ETB
-                          </span>
-                        </div>
-                      )}
+                    <span className="product-number">
+                      {titlePrefix} {index + 1}
+                    </span>
 
-                      <p 
-                        onClick={() => setSelectedProduct(p)}
-                        className="text-[11px] sm:text-xs md:text-sm text-[var(--text-secondary)] leading-relaxed line-clamp-3 min-h-[50px] cursor-pointer hover:text-[var(--text-primary)] transition-colors"
-                      >
-                        {p.description[lang]}
+                    {p.images?.length > 1 && (
+                      <span className="image-count">
+                        {p.images.length} photos
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="flex flex-1 flex-col px-3 pb-3 pt-3 sm:px-4 sm:pb-4 sm:pt-4">
+                    {p.type !== "decor" && (
+                      <p className="mb-2 text-base font-bold tracking-tight text-[var(--brand-gold)] sm:text-lg">
+                        {Number(p.price).toLocaleString()}
+                        <span className="text-[10px] font-semibold tracking-wider">
+                          {" "}ETB
+                        </span>
                       </p>
-                    </div>
+                    )}
 
                     <button
+                      type="button"
+                      onClick={() => setSelectedProduct(p)}
+                      className="mb-3 line-clamp-3 min-h-[3.8em] text-left text-[11px] leading-relaxed text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] sm:text-sm"
+                    >
+                      {description}
+                    </button>
+
+                    <button
+                      type="button"
                       onClick={() => handleOrder(p, index)}
                       disabled={loadingId === p.id}
-                      className={`w-full mt-4 py-2 sm:py-2.5 md:py-3 text-[9px] sm:text-xs md:text-sm font-extrabold rounded-lg md:rounded-xl transition-all shadow-lg ${
-                        loadingId === p.id ? "bg-amber-500 text-white" : "bg-[var(--brand-gold)] text-[var(--text-on-gold)] hover:opacity-95 hover:shadow-[0_0_15px_var(--event-glow)]"
-                      }`}
+                      className="order-button mt-auto"
                     >
                       {loadingId === p.id ? t.orderSuccess : t.orderButton}
+                      <span aria-hidden="true">↗</span>
                     </button>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
         )}
       </main>
 
-      <footer className="bg-[var(--surface-card)] text-[var(--text-secondary)] mt-12 py-10 px-4 md:px-6 lg:px-10 border-t border-[var(--border-subtle)] transition-colors">
-        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-8">
-          <div className="text-center md:text-left">
-            <h3 className="text-lg font-bold text-[var(--brand-gold)] mb-2">
+      {/* FOOTER */}
+      <footer className="relative z-[2] border-t border-[var(--border-subtle)] bg-[var(--surface-card)] px-4 py-10 text-[var(--text-secondary)] sm:px-6 lg:px-10">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-8 md:flex-row md:items-start">
+          <div className="max-w-lg text-center md:text-left">
+            <h2 className="text-xl font-bold tracking-tight text-[var(--brand-gold)]">
               {siteConfig.name[lang]}
-            </h3>
-            <p className="text-xs md:text-sm text-[var(--text-muted)] max-w-md mb-4">
+            </h2>
+
+            <p className="mt-2 max-w-md text-xs leading-6 text-[var(--text-muted)] sm:text-sm">
               {siteConfig.about[lang]}
             </p>
 
-            <div className="flex justify-center md:justify-start gap-4">
-              <a href={siteConfig.tiktokUrl} target="_blank" className="w-10 h-10 rounded-full bg-[var(--surface-secondary)] border border-[var(--border-subtle)] flex items-center justify-center hover:border-[var(--brand-gold)] hover:text-[var(--brand-gold)] transition-colors">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z"/></svg>
+            <div className="mt-5 flex justify-center gap-3 md:justify-start">
+              <a
+                href={siteConfig.tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="TikTok"
+                className="social-link"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                </svg>
               </a>
-              <a href={siteConfig.instagramUrl} target="_blank" className="w-10 h-10 rounded-full bg-[var(--surface-secondary)] border border-[var(--border-subtle)] flex items-center justify-center hover:border-[var(--brand-gold)] hover:text-[var(--brand-gold)] transition-colors">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path fillRule="evenodd" clipRule="evenodd" d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM12 16a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/></svg>
+
+              <a
+                href={siteConfig.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Instagram"
+                className="social-link"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                  <path
+                    fillRule="evenodd"
+                    clipRule="evenodd"
+                    d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zM12 0C8.741 0 8.333.014 7.053.072 2.695.272.273 2.69.073 7.052.014 8.333 0 8.741 0 12c0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98C8.333 23.986 8.741 24 12 24c3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98C15.668.014 15.259 0 12 0zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zM18.406 4.155a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"
+                  />
+                </svg>
               </a>
-              <a href={siteConfig.telegramChannel} target="_blank" className="w-10 h-10 rounded-full bg-[var(--surface-secondary)] border border-[var(--border-subtle)] flex items-center justify-center hover:border-[var(--brand-gold)] hover:text-[var(--brand-gold)] transition-colors">
-                <svg className="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.18-.357.223-.548.223l.188-2.85 5.18-4.686c.223-.195-.054-.285-.346-.096l-6.405 4.026-2.76-.86c-.6-.188-.615-.6.128-.89l10.816-4.167c.5-.188.943.116.807.905z"/></svg>
+
+              <a
+                href={siteConfig.telegramChannel}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Telegram"
+                className="social-link"
+              >
+                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                  <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.18-.357.223-.548.223l.188-2.85 5.18-4.686c.223-.195-.054-.285-.346-.096l-6.405 4.026-2.76-.86c-.6-.188-.615-.6.128-.89l10.816-4.167c.5-.188.943.116.807.905z" />
+                </svg>
               </a>
             </div>
 
-            <div className="text-xs md:text-sm text-[var(--text-muted)] mt-5 space-y-2">
-              <p className="flex items-center justify-center md:justify-start gap-2">
-                <svg className="w-4 h-4 text-[var(--brand-gold)]" fill="currentColor" viewBox="0 0 24 24"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>
-                {t.footerContact}: <a href={`tel:${siteConfig.phoneRaw}`} className="hover:text-[var(--text-primary)] underline">{siteConfig.phoneDisplay}</a>
+            <div className="mt-5 space-y-2 text-xs text-[var(--text-muted)] sm:text-sm">
+              <p className="flex items-center justify-center gap-2 md:justify-start">
+                <span className="text-[var(--brand-gold)]">☎</span>
+                {t.footerContact}:{" "}
+                <a href={`tel:${siteConfig.phoneRaw}`} className="footer-link">
+                  {siteConfig.phoneDisplay}
+                </a>
               </p>
-              <a href={`https://www.google.com/maps/search/?api=1&query=${siteConfig.mapSearchQuery}`} target="_blank" rel="noopener noreferrer" className="flex items-center justify-center md:justify-start gap-2 hover:text-[var(--brand-gold)] transition-colors">
-                <svg className="w-4 h-4 text-[var(--brand-gold)]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${siteConfig.mapSearchQuery}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-center gap-2 transition-colors hover:text-[var(--brand-gold)] md:justify-start"
+              >
+                <span className="text-[var(--brand-gold)]">⌖</span>
                 {siteConfig.locationName[lang]}
               </a>
             </div>
           </div>
 
-          <div className="text-center md:text-right text-xs text-[var(--text-muted)]">
-            <p className="mb-3">
-              Developed by <a href="https://t.me/temesgenwalelign" target="_blank" className="text-[var(--brand-gold)] font-bold">Temesgen Walelgn</a> {" | "} <a href="tel:+251993370491">+251 993 370 491</a>
+          <div className="text-center text-xs leading-6 text-[var(--text-muted)] md:pt-2 md:text-right">
+            <p className="mb-2">
+              Developed by{" "}
+              <a
+                href="https://t.me/temesgenwalelign"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-[var(--brand-gold)]"
+              >
+                Temesgen Walelgn
+              </a>{" "}
+              |{" "}
+              <a href="tel:+251993370491" className="footer-link">
+                +251 993 370 491
+              </a>
             </p>
-            <p>© {new Date().getFullYear()} {siteConfig.name[lang]}. {t.footerRights}</p>
+
+            <p>
+              © {new Date().getFullYear()} {siteConfig.name[lang]}. {t.footerRights}
+            </p>
           </div>
         </div>
       </footer>
 
+      {/* PRODUCT DETAILS POPUP */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 md:p-6" onClick={() => setSelectedProduct(null)}>
-          <div className="relative w-full max-w-5xl bg-[var(--surface-card)] border border-[var(--border-subtle)] rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row max-h-[90vh] transition-colors" onClick={e => e.stopPropagation()}>
-            <GalleryView 
-              product={selectedProduct} 
-              lang={lang} 
-              onClose={() => setSelectedProduct(null)}
-              onOrder={() => handleOrder(selectedProduct, products.findIndex(p => p.id === selectedProduct.id))}
+        <div
+          className="product-modal-backdrop"
+          onClick={() => setSelectedProduct(null)}
+          role="presentation"
+        >
+          <div
+            className="product-modal product-modal-aligned"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Product details"
+            onClick={event => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedProduct(null)}
+              className="modal-close"
+              aria-label="Close product details"
+            >
+              ×
+            </button>
+
+            <GalleryView
+              product={selectedProduct}
+              productIndex={Math.max(0, selectedProductIndex)}
+              lang={lang}
+              categoryName={getSubName(selectedProduct.subCategory)}
+              productTitle={getProductTitle(
+                selectedProduct,
+                Math.max(0, selectedProductIndex)
+              )}
+              onOrder={() =>
+                handleOrder(
+                  selectedProduct,
+                  Math.max(0, selectedProductIndex)
+                )
+              }
               orderText={t.orderButton}
               successText={t.orderSuccess}
               isOrdering={loadingId === selectedProduct.id}
@@ -465,80 +836,166 @@ export default function UserPage() {
           </div>
         </div>
       )}
-
     </div>
   );
 }
 
-function GalleryView({ product, lang, onClose, onOrder, orderText, successText, isOrdering }: any) {
-  const [main, setMain] = useState(product.images[0]);
+// ======================================================
+// PRODUCT DETAILS GALLERY
+// ======================================================
+
+function GalleryView({
+  product,
+  lang,
+  categoryName,
+  productTitle,
+  onOrder,
+  orderText,
+  successText,
+  isOrdering
+}: any) {
+  const images: string[] = product.images?.length
+    ? product.images
+    : [];
+
+  const [main, setMain] = useState(images[0] || "");
 
   useEffect(() => {
-    setMain(product.images[0]);
+    setMain(product.images?.[0] || "");
   }, [product]);
 
-  const configTab = siteConfig.tabs.find(t => t.id === product.type);
-  const titlePrefix = configTab ? configTab.galleryTitle : "Package Detail";
+  const configTab = siteConfig.tabs.find(
+    item => item.id === product.type
+  );
+
+  const titlePrefix = configTab?.galleryTitle || "Package Detail";
+
+  const description =
+    product.description?.[lang] ||
+    product.description?.am ||
+    product.description?.en ||
+    "";
 
   return (
-    <>
-      <button onClick={onClose} className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center bg-[var(--surface-secondary)] hover:bg-[var(--surface-hover)] border border-[var(--border-subtle)] text-[var(--text-primary)] rounded-full font-bold transition-colors z-10">✕</button>
+    <div className="gallery-layout">
+      {/* LEFT: IMAGE GALLERY */}
+      <div className="gallery-visual">
+        <div className="gallery-main-image">
+          {main ? (
+            <img
+              src={main}
+              alt={productTitle}
+            />
+          ) : (
+            <div className="gallery-no-image">
+              <span>✧</span>
+              <p>No image available</p>
+            </div>
+          )}
 
-      <div className="w-full md:w-1/2 flex flex-col bg-[var(--brand-bg)] border-b md:border-b-0 md:border-r border-[var(--border-subtle)] transition-colors">
-        <div className="w-full h-[40vh] md:h-[60vh] relative flex items-center justify-center p-4 md:p-8">
-          <img src={main} className="w-full h-full object-contain drop-shadow-lg rounded-lg" alt="Product view" />
+          {images.length > 0 && (
+            <span className="gallery-image-count">
+              {Math.max(0, images.indexOf(main)) + 1} / {images.length}
+            </span>
+          )}
         </div>
 
-        {product.images.length > 1 && (
-          <div className="flex gap-3 justify-center overflow-x-auto p-4 bg-[var(--surface-secondary)] border-t border-[var(--border-subtle)] transition-colors">
-            {product.images.map((img: string, i: number) => (
+        {images.length > 1 && (
+          <div className="gallery-thumbnails">
+            {images.map((img, i) => (
               <button
                 key={`${img}-${i}`}
+                type="button"
                 onClick={() => setMain(img)}
-                className={`w-14 h-14 md:w-16 md:h-16 rounded-xl overflow-hidden border-2 flex-shrink-0 transition-all ${
-                  main === img ? "border-[var(--brand-gold)] scale-105 shadow-md" : "border-transparent opacity-60 hover:opacity-100 hover:scale-105"
+                aria-label={`Show image ${i + 1}`}
+                aria-pressed={main === img}
+                className={`gallery-thumbnail ${
+                  main === img ? "gallery-thumbnail-active" : ""
                 }`}
               >
-                <img src={img} className="w-full h-full object-cover" alt={`Thumbnail ${i + 1}`} />
+                <img
+                  src={img}
+                  alt={`Product image ${i + 1}`}
+                />
               </button>
             ))}
           </div>
         )}
       </div>
 
-      <div className="w-full md:w-1/2 flex flex-col p-6 md:p-8 lg:p-10 max-h-[50vh] md:max-h-none overflow-y-auto">
-        <div className="mb-6 pr-8">
-          <span className="inline-block px-3 py-1 bg-[var(--surface-secondary)] border border-[var(--border-subtle)] text-[10px] md:text-xs font-black text-[var(--text-muted)] uppercase tracking-widest rounded-md mb-3 transition-colors">
+      {/* RIGHT: PRODUCT DETAILS */}
+      <div className="gallery-details">
+        <div>
+          <span className="eyebrow-label">
             {titlePrefix}
           </span>
-          
-          {/* ONLY SHOW PRICE IN POP-UP IF NOT DECOR */}
-          {product.type !== "decor" && (
-            <h2 className="text-3xl md:text-4xl font-black text-[var(--brand-gold)] tracking-tight">
-              {Number(product.price).toLocaleString()} ETB
-            </h2>
-          )}
+
+          <h2 className="gallery-product-title">
+            {productTitle || categoryName || titlePrefix}
+          </h2>
+
+          <div className="gallery-title-divider">
+            <span />
+            <small>
+              {lang === "am"
+                ? "ልዩ ጊዜዎችን በደስታ ያክብሩ"
+                : lang === "om"
+                  ? "Yeroo addaa gammachuudhaan kabajaa"
+                  : "Made to make moments special"}
+            </small>
+          </div>
         </div>
 
-        <div className="flex-1 mb-8">
-          <h3 className="text-sm font-bold text-[var(--text-primary)] mb-2">Package Includes:</h3>
-          <p className="text-sm md:text-base text-[var(--text-secondary)] leading-relaxed whitespace-pre-wrap">
-            {product.description[lang] || product.description.en || product.description.am}
-          </p>
+        {product.type !== "decor" && (
+          <div className="gallery-price">
+            <p>
+              {lang === "am"
+                ? "የፓኬጁ ዋጋ"
+                : lang === "om"
+                  ? "Gatii Paakajii"
+                  : "Package Price"}
+            </p>
+
+            <strong>
+              {Number(product.price).toLocaleString()}
+              <span> ETB</span>
+            </strong>
+          </div>
+        )}
+
+        <div className="gallery-description">
+          <h3>
+            <span>✧</span>
+            {lang === "am"
+              ? "የፓኬጁ ይዘት"
+              : lang === "om"
+                ? "Wantoota Paakajii Keessaa"
+                : "What's Included"}
+          </h3>
+
+          <p>{description}</p>
         </div>
 
-        <div className="mt-auto pt-6 border-t border-[var(--border-subtle)] transition-colors">
+        <div className="gallery-order-area">
           <button
+            type="button"
             onClick={onOrder}
             disabled={isOrdering}
-            className={`w-full py-3.5 md:py-4 text-sm md:text-base font-extrabold rounded-xl shadow-lg hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 ${
-              isOrdering ? "bg-amber-500 text-white" : "bg-[var(--brand-gold)] text-[var(--text-on-gold)] hover:opacity-95"
-            }`}
+            className="order-button gallery-order-button"
           >
             {isOrdering ? successText : orderText}
+            <span aria-hidden="true">↗</span>
           </button>
+
+          <p>
+            {lang === "am"
+              ? "ትዕዛዝዎን በቴሌግራም ያስተላልፉ"
+              : lang === "om"
+                ? "Ajaja keessan Telegram irratti ergaa"
+                : "Place your order directly through Telegram"}
+          </p>
         </div>
       </div>
-    </>
+    </div>
   );
 }
