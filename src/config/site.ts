@@ -15,7 +15,7 @@ export const siteConfig = {
 
   about: {
     en: "Yohana Surprise Delivery - Brighten your love with a gift, and make your event memorable with beautiful decor.",
-    am: "ዮሐና ሰርፕራይዝ ዴሊቨርይ - ፍቅሮን በስጦታ እና ፕሮግራሞትን በሚያምር የዲኮር ስራ ያድምቁ።",
+    am: "ዮሐና ሰርፕራይዝ ዴሊቨርይ - ፍቅሮን በስጦታ እና ፕሮግራሞትን በሚያምር የሰርፕራይዝ ፕሮግራም ያድምቁ።",
     om: "Yohana Surprise Delivery - Jaalala keessan kennaadhaan, sagantaa keessanis hojii faaya baredaadhaan miidhagsaa.",
   },
 

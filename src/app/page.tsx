@@ -57,6 +57,22 @@ export default function UserPage() {
   const t = siteConfig.translations[lang];
   const hero = siteConfig.hero;
 
+
+
+  // =====================================================
+// STOREFRONT FEATURE VISIBILITY
+// Set to true whenever you want to display a feature.
+// =====================================================
+
+const SHOW_LOGO = false;
+const SHOW_HERO = false;
+const SHOW_LANGUAGE_SELECTOR = false;
+
+const SHOW_ONLY_MAIN_SUBCATEGORIES = true;
+const SHOW_TEMP_SUBCATEGORIES = false;
+
+const VISIBLE_SUBCATEGORY_IDS = ["all", "men", "women"];
+
   // =====================================================
   // THEME AND PREFERENCES
   // =====================================================
@@ -161,17 +177,28 @@ export default function UserPage() {
   // =====================================================
 
   const getSubCategoriesForTab = (tab: string) => {
-    const configTab = siteConfig.tabs.find(item => item.id === tab);
-    const normal = configTab ? configTab.defaultSubs : ["all"];
-    const temporary = tempSubs.filter(item => item.type === tab).map(item => item.id);
-    const available = [...normal, ...temporary];
-    const saved = subCategoryOrder[tab] || [];
+  const configTab = siteConfig.tabs.find(item => item.id === tab);
+  const normal = configTab ? configTab.defaultSubs : ["all"];
 
-    return [
-      ...saved.filter(id => available.includes(id)),
-      ...available.filter(id => !saved.includes(id))
-    ];
-  };
+  const temporary = SHOW_TEMP_SUBCATEGORIES
+    ? tempSubs.filter(item => item.type === tab).map(item => item.id)
+    : [];
+
+  const available = [...normal, ...temporary];
+
+  if (SHOW_ONLY_MAIN_SUBCATEGORIES) {
+    return VISIBLE_SUBCATEGORY_IDS.filter(id =>
+      available.includes(id)
+    );
+  }
+
+  const saved = subCategoryOrder[tab] || [];
+
+  return [
+    ...saved.filter(id => available.includes(id)),
+    ...available.filter(id => !saved.includes(id))
+  ];
+};
 
   const getSubCategories = () => getSubCategoriesForTab(activeTab);
 
@@ -209,10 +236,10 @@ export default function UserPage() {
 
       if (orderedSubs.length > 0) {
         setActiveSub(
-          orderedSubs[0] === "all" && orderedSubs.length > 1
-            ? orderedSubs[1]
-            : orderedSubs[0]
-        );
+  orderedSubs.includes("all")
+    ? "all"
+    : orderedSubs[0]
+);
       }
     }
   }, [activeTab, subCategoryOrder, tempSubs, userManuallySelected]);
@@ -252,7 +279,7 @@ export default function UserPage() {
           .filter(item => item.type === activeTab)
           .map(item => item.id);
 
-        const allowedSubs = [...normalSubs, ...enabledTempSubs];
+        const allowedSubs = getSubCategoriesForTab(activeTab);
 
         if (activeSub !== "all") {
           data = data.filter(item => item.subCategory === activeSub);
@@ -391,11 +418,13 @@ export default function UserPage() {
             className="flex min-w-0 items-center gap-2.5 sm:gap-3"
             aria-label={siteConfig.name[lang]}
           >
-            <img
-              src={siteConfig.logoUrl}
-              alt={siteConfig.name.en}
-              className="h-12 w-auto object-contain sm:h-14"
-            />
+            {SHOW_LOGO && (
+  <img
+    src={siteConfig.logoUrl}
+    alt={siteConfig.name.en}
+    className="h-12 w-auto object-contain sm:h-14"
+  />
+)}
 
             <span className="flex min-w-0 flex-col justify-center">
               <span className="truncate text-lg font-extrabold tracking-wide text-[var(--brand-gold)] sm:text-2xl">
@@ -419,23 +448,25 @@ export default function UserPage() {
               {isDarkMode ? "☀" : "☾"}
             </button>
 
-            <div className="language-switch" aria-label="Choose language">
-              {(["am", "en", "om"] as const).map(code => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setLang(code)}
-                  aria-pressed={lang === code}
-                  className={
-                    lang === code
-                      ? "language-option language-option-active"
-                      : "language-option"
-                  }
-                >
-                  {code === "am" ? "አማ" : code.toUpperCase()}
-                </button>
-              ))}
-            </div>
+            {SHOW_LANGUAGE_SELECTOR && (
+  <div className="language-switch" aria-label="Choose language">
+    {(["am", "en", "om"] as const).map(code => (
+      <button
+        key={code}
+        type="button"
+        onClick={() => setLang(code)}
+        aria-pressed={lang === code}
+        className={
+          lang === code
+            ? "language-option language-option-active"
+            : "language-option"
+        }
+      >
+        {code === "am" ? "አማ" : code.toUpperCase()}
+      </button>
+    ))}
+  </div>
+)}
           </div>
         </div>
       </header>
@@ -446,7 +477,7 @@ export default function UserPage() {
         className="relative z-[2] mx-auto w-full max-w-7xl flex-grow px-4 pb-16 pt-5 sm:px-6 sm:pt-7 lg:px-10 lg:pt-8"
       >
         {/* COMPACT HERO BANNER */}
-        {hero?.enabled && (
+        {SHOW_HERO && hero?.enabled && (
           <section className="compact-hero">
             <div className="compact-hero-content">
               {hero.showTitle && (
