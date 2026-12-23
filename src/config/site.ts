@@ -48,7 +48,7 @@ export const siteConfig = {
   // 4. CONTACT & SOCIAL MEDIA
   telegramUsername: "Yohanasurprisedelivery",
   telegramChannel: "https://t.me/Yohanasurprisedelivery",
-  tiktokUrl: "https://tiktok.com/@yohanasuprise",
+  tiktokUrl: "https://tiktok.com/@yohanasurprise",
   instagramUrl: "https://instagram.com/yohana_suprise_delivery",
   phoneDisplay: "+251 923 953 303",
   phoneRaw: "+251923953303",
